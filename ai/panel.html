@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>论文对话</title><link rel="stylesheet" href="panel.css"><script type="module" src="panel.js"></script></head><body>
+<header><strong>论文对话</strong><button id="clear" title="清空对话" aria-label="清空对话">↺</button><button id="settings" title="连接设置" aria-label="连接设置" aria-expanded="false">⚙</button></header>
+<form id="config" hidden><label>连接<select id="mode"><option value="api">兼容 API</option><option value="codex">本地 Codex</option></select></label>
+<div id="remote"><label>Base URL<input type="url" id="base" placeholder="https://api.openai.com/v1"></label><label>接口<select id="wire"><option value="chat">Chat Completions</option><option value="responses">Responses</option></select></label><label>API Key（本次浏览器会话）<input id="key" type="password" autocomplete="off"></label></div>
+<label>模型<div class="line"><input id="model" list="models" placeholder="选择或输入模型 ID" autocomplete="off"><button type="button" id="refresh" title="读取模型列表" aria-label="读取模型列表">⟳</button></div><datalist id="models"></datalist></label>
+<label>推理强度<select id="effort"><option value="">模型默认</option></select></label><button class="primary">保存设置</button></form>
+<section id="timeline" aria-label="对话记录" aria-live="polite"></section>
+<footer><output id="status" role="status"></output><form id="composer"><div class="line"><select id="scope" aria-label="发送的论文内容"><option value="page">当前页</option><option value="selection">选中文字</option><option value="none">不附正文</option></select><span id="badge"></span></div><label class="sr" for="question">问题</label><textarea id="question" rows="3" placeholder="关于这篇论文，你想问什么？" required></textarea><div class="actions"><button id="submit" class="primary">发送 ↑</button></div></form></footer>
+</body></html>
