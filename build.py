@@ -35,7 +35,24 @@ def main():
     manifest['background']['service_worker'] = 'ai/worker.js'
     (target / 'manifest.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     reader = target / 'reader.html'
-    reader.write_text(reader.read_text().replace('</head>', '<link rel="stylesheet" href="/ai/dock.css"><script src="/ai/reader.js" defer></script>\n</head>'))
+    reader.write_text(reader.read_text().replace('<script src="/reader-compiled.js"', '<script src="/ai/reader-context.js" defer></script>\n <script src="/reader-compiled.js"').replace('</head>', '<link rel="stylesheet" href="/ai/dock.css"><script src="/ai/reader.js" defer></script>\n</head>'))
+    compiled = target / 'reader-compiled.js'
+    code = compiled.read_text()
+    adapters = {
+        'class df{getMessage(a,b){return chrome.i18n.getMessage(a,b)}}': 'const df=ScholarReaderContext.Messages;',
+        'class ef{get(a,b){chrome.storage.local.get(a,c=>{b(chrome.runtime.lastError?null:c)})}set(a){chrome.storage.local.set(a,function(){})}remove(a){chrome.storage.local.remove(a)}}': 'const ef=ScholarReaderContext.Storage;',
+    }
+    for original, replacement in adapters.items():
+        if code.count(original) != 1:
+            parser.error('Unsupported reader context adapter.')
+        code = code.replace(original, replacement)
+    compiled.write_text(code)
+    analyzer = target / 'analyzer_worker_bin.js'
+    code = analyzer.read_text()
+    bitmap_context = 'b.h=new OffscreenCanvas(c.width,c.height),b.h.getContext("2d").drawImage('
+    if code.count(bitmap_context) != 1:
+        parser.error('Unsupported analyzer bitmap context.')
+    analyzer.write_text(code.replace(bitmap_context, bitmap_context.replace('"2d"', '"2d",{willReadFrequently:true}')))
     loader = target / 'pdf_loader-compiled.js'
     loader_code = loader.read_text()
     if loader_code.count('pdfjsLib.getDocument(') != 1:
