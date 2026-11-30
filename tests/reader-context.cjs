@@ -12,7 +12,7 @@ test('reader adapters handle invalidation before and during a storage operation'
     get: async key => values.get(key), set: entries => Object.entries(entries).forEach(([key, value]) => values.set(key, value)), remove: key => values.delete(key),
   }}};
   const code = readFileSync(join(__dirname, '../ai/reader-context.js'), 'utf8');
-  const {Storage, Messages} = runInNewContext(code + '\nScholarReaderContext', {chrome, console: {error: (...args) => diagnostics.push(args)}});
+  const {Storage, Messages, syncHighlights} = runInNewContext(code + '\nScholarReaderContext', {chrome, console: {error: (...args) => diagnostics.push(args)}});
   const store = new Storage();
   const messages = new Messages();
   const read = key => new Promise(resolve => store.get(key, resolve));
@@ -21,6 +21,10 @@ test('reader adapters handle invalidation before and during a storage operation'
   await store.remove('zoom');
   assert.equal(await read('zoom'), undefined);
   assert.equal(messages.getMessage('zoom'), 'zoom');
+  let sent = 0;
+  chrome.runtime.sendMessage = async () => {sent++; throw stale;};
+  await syncHighlights({});
+  assert.equal(sent, 1);
   chrome.storage.local.get = () => {throw stale;};
   chrome.storage.local.remove = () => Promise.reject(stale);
   chrome.i18n.getMessage = () => {throw stale;};
@@ -28,6 +32,8 @@ test('reader adapters handle invalidation before and during a storage operation'
   await store.remove('zoom');
   assert.equal(messages.getMessage('zoom'), '');
   chrome.runtime.id = undefined;
+  await syncHighlights({});
+  assert.equal(sent, 1);
   await store.set({zoom: 42});
   assert.equal(values.size, 0);
   assert.equal(diagnostics.length, 0);

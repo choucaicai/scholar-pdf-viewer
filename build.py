@@ -39,6 +39,7 @@ def main():
     compiled = target / 'reader-compiled.js'
     code = compiled.read_text()
     adapters = {
+        'forceSync:f,log:g};chrome.runtime.sendMessage(a)': 'forceSync:f,log:g};await ScholarReaderContext.syncHighlights(a)',
         'class df{getMessage(a,b){return chrome.i18n.getMessage(a,b)}}': 'const df=ScholarReaderContext.Messages;',
         'class ef{get(a,b){chrome.storage.local.get(a,c=>{b(chrome.runtime.lastError?null:c)})}set(a){chrome.storage.local.set(a,function(){})}remove(a){chrome.storage.local.remove(a)}}': 'const ef=ScholarReaderContext.Storage;',
     }

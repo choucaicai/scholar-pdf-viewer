@@ -27,5 +27,13 @@ const ScholarReaderContext = (() => {
     remove(keys) {return storage('remove', keys);}
   }
 
-  return {Messages, Storage};
+  async function syncHighlights(request) {
+    try {
+      if (chrome.runtime?.id) await chrome.runtime.sendMessage(request);
+    } catch (error) {
+      if (!stale(error)) throw error;
+    }
+  }
+
+  return {Messages, Storage, syncHighlights};
 })();
