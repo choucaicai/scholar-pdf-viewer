@@ -54,6 +54,21 @@ def main():
     if code.count(bitmap_context) != 1:
         parser.error('Unsupported analyzer bitmap context.')
     analyzer.write_text(code.replace(bitmap_context, bitmap_context.replace('"2d"', '"2d",{willReadFrequently:true}')))
+    pdfjs = target / 'pdf.min.js'
+    code = pdfjs.read_text()
+    mask_canvases = {
+        'create(t,e){if(t<=0||e<=0)throw new Error("Invalid canvas size");': 'create(t,e,options){if(t<=0||e<=0)throw new Error("Invalid canvas size");',
+        'canvas:s,context:s.getContext("2d")': 'canvas:s,context:s.getContext("2d",options)',
+        'getCanvas(t,e,s){let n;if(void 0!==this.cache[t])': 'getCanvas(t,e,s,options){let n;if(void 0!==this.cache[t])',
+        'n=this.canvasFactory.create(e,s);this.cache[t]=n': 'n=this.canvasFactory.create(e,s,options);this.cache[t]=n',
+        '"smaskGroupAt"+this.groupLevel,n=this.cachedCanvases.getCanvas(s,t,e)': '"smaskGroupAt"+this.groupLevel,n=this.cachedCanvases.getCanvas(s,t,e,{willReadFrequently:true})',
+        'this.cachedCanvases.getCanvas(g,h,d),m=f.context': 'this.cachedCanvases.getCanvas(g,h,d,t.smask?{willReadFrequently:true}:undefined),m=f.context',
+    }
+    for original, replacement in mask_canvases.items():
+        if code.count(original) != 1:
+            parser.error('Unsupported PDF.js soft-mask canvas adapter.')
+        code = code.replace(original, replacement)
+    pdfjs.write_text(code)
     loader = target / 'pdf_loader-compiled.js'
     loader_code = loader.read_text()
     if loader_code.count('pdfjsLib.getDocument(') != 1:

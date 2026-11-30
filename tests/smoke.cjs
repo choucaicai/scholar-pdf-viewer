@@ -6,11 +6,12 @@ const {chromium} = require('playwright');
 
 function samplePDF() {
   const stream = label => {
-    const data = `BT /F1 18 Tf 40 700 Td (${label}) Tj ET\n`;
+    const data = `q /Mask gs 1 0 0 rg 0 0 40 40 re f 40 0 40 40 re f Q\nBT /F1 18 Tf 40 700 Td (${label}) Tj ET\n`;
     return `<< /Length ${data.length} >>\nstream\n${data}endstream`;
   };
-  const page = content => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents ${content} 0 R >>`;
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 2 /Kids [3 0 R 6 0 R] >>', page(5), '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', stream('Evidence token: orchid-482.'), page(7), stream('Last page: cedar-731.')];
+  const page = content => `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> /ExtGState << /Mask << /SMask << /S /Alpha /G 8 0 R >> >> >> >> /Contents ${content} 0 R >>`;
+  const mask = '0 0 60 40 re f\n';
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 2 /Kids [3 0 R 6 0 R] >>', page(5), '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', stream('Evidence token: orchid-482.'), page(7), stream('Last page: cedar-731.'), `<< /Type /XObject /Subtype /Form /BBox [0 0 80 40] /Group << /S /Transparency /CS /DeviceRGB >> /Length ${mask.length} >>\nstream\n${mask}endstream`];
   let text = '%PDF-1.4\n';
   const offsets = objects.map((object, index) => { const offset = text.length; text += `${index + 1} 0 obj\n${object}\nendobj\n`; return offset; });
   const xref = text.length;
@@ -61,6 +62,30 @@ async function run() {
     const zoom = reader.locator('.gsr-tb-zoom-input');
     await reader.locator('.gsr-page canvas').first().waitFor({state: 'attached'});
     const frame = page.frames().find(frame => frame.url().endsWith('/reader.html'));
+    const loader = page.frames().find(frame => frame.url().includes('/pdf_loader_iframe.html'));
+    const maskResult = await loader.evaluate(async bytes => {
+      const task = pdfjsLib.getDocument({data: Uint8Array.from(bytes)});
+      const reads = new Map();
+      const prototype = CanvasRenderingContext2D.prototype;
+      const originalRead = prototype.getImageData;
+      try {
+        const pdfPage = await (await task.promise).getPage(1);
+        const canvas = document.createElement('canvas');
+        canvas.width = 612;
+        canvas.height = 792;
+        const context = canvas.getContext('2d');
+        prototype.getImageData = function (...args) {
+          if (new Error().stack.includes('genericComposeSMask')) reads.set(this, this.getContextAttributes().willReadFrequently);
+          return originalRead.apply(this, args);
+        };
+        await pdfPage.render({canvasContext: context, viewport: pdfPage.getViewport({scale: 1})}).promise;
+        const pixels = originalRead.call(context, 50, 772, 21, 1).data;
+        return {reads: [...reads.values()], inside: [...pixels.slice(0, 4)], outside: [...pixels.slice(-4)]};
+      } finally {prototype.getImageData = originalRead; await task.destroy();}
+    }, [...pdf]);
+    assert.ok(maskResult.reads.length >= 2 && maskResult.reads.every(Boolean), 'both soft-mask inputs use readback contexts');
+    assert.deepEqual(maskResult.inside, [255, 0, 0, 255]);
+    assert.deepEqual(maskResult.outside, [255, 255, 255, 255]);
     await zoom.fill('175%');
     await zoom.press('Tab');
     await frame.waitForFunction(() => Math.abs(document.querySelector('.gsr-page').getBoundingClientRect().width - 1428) < 1);
@@ -244,7 +269,17 @@ async function run() {
       assert.match(latest.excerpt, /orchid-482/);
       assert.equal(latest.excerpt.includes('cedar-731'), scope === 'document');
     }
-    console.log('PDF layout, toolbar order, IME, keyboard, API and per-document history passed');
+    const manager = await browser.newPage();
+    await manager.goto('chrome://extensions');
+    const id = new URL(worker.url()).hostname;
+    await Promise.all([browser.waitForEvent('serviceworker', next => next.url() === worker.url()), manager.evaluate(async id => {
+      await chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode: true});
+      await chrome.developerPrivate.reload(id, {failQuietly: true});
+    }, id)]);
+    await page.close();
+    const diagnostics = await manager.evaluate(async id => (await chrome.developerPrivate.getExtensionInfo(id)).runtimeErrors.map(entry => entry.message), id);
+    assert.deepEqual(diagnostics.filter(message => /extension context invalidated|willReadFrequently/i.test(message)), []);
+    console.log('PDF soft masks, layout, toolbar, keyboard, API, history and reload diagnostics passed');
   } finally {await browser?.close(); server.closeAllConnections(); server.close();}
 }
 run().catch(error => {console.error(error); process.exitCode = 1;});
