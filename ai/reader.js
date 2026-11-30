@@ -5,6 +5,61 @@
   let panelURL;
   let panel;
   let toolbarButton;
+  function mountDivider() {
+    const handle = document.createElement('div');
+    handle.id = 'ai-divider';
+    handle.tabIndex = 0;
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.setAttribute('aria-controls', panel.id);
+    handle.setAttribute('aria-label', '调整论文对话栏宽度');
+    handle.title = '拖动或用左右方向键调整宽度，双击恢复默认';
+    let drag;
+    const limits = () => [Math.min(220, innerWidth * .4), innerWidth * .75];
+    function resize(width) {
+      const [min, max] = limits();
+      document.body.style.setProperty('--dock-preferred', `${Math.round(Math.min(max, Math.max(min, width)))}px`);
+    }
+    function finish() {
+      if (!drag) return;
+      const {id} = drag;
+      drag = null;
+      handle.classList.remove('dragging');
+      if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+    }
+    handle.onpointerdown = event => {
+      if (event.button !== 0 || !event.isPrimary || drag) return;
+      event.preventDefault();
+      handle.focus({preventScroll: true});
+      drag = {id: event.pointerId, start: event.clientX, width: panel.getBoundingClientRect().width};
+      handle.setPointerCapture(event.pointerId);
+      handle.classList.add('dragging');
+    };
+    handle.onpointermove = event => {
+      if (event.pointerId === drag?.id) resize(drag.width + drag.start - event.clientX);
+    };
+    handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = event => {if (event.pointerId === drag?.id) finish();};
+    handle.ondblclick = () => document.body.style.removeProperty('--dock-preferred');
+    handle.onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      resize(panel.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 16 : -16));
+    };
+    window.addEventListener('blur', finish);
+    const sizes = new ResizeObserver(() => {
+      if (panel.hidden) return;
+      const [min, max] = limits();
+      const width = Math.round(panel.getBoundingClientRect().width);
+      handle.setAttribute('aria-valuemin', Math.round(min));
+      handle.setAttribute('aria-valuemax', Math.round(max));
+      handle.setAttribute('aria-valuenow', width);
+      handle.setAttribute('aria-valuetext', `${width} 像素`);
+    });
+    sizes.observe(document.body);
+    sizes.observe(panel);
+    window.addEventListener('pagehide', event => {finish(); if (!event.persisted) sizes.disconnect();});
+    return handle;
+  }
   function openPanel() {
     if (!panel || toolbarButton.disabled) return;
     trackPanelWidth();
@@ -28,6 +83,9 @@
     const original = Number.parseFloat(zoom?.value);
     if (layoutObserver || !viewport?.clientWidth || !original) return;
     const initialWidth = viewport.clientWidth;
+    const number = Number(document.querySelector('.gsr-tb-pn-input')?.value) || 1;
+    const initialPageWidth = document.querySelector(`.gsr-page[data-pn="${number}"]`)?.getBoundingClientRect().width;
+    if (!initialPageWidth) return;
     let previousWidth = initialWidth;
     let applied = original;
     layoutObserver = new ResizeObserver(() => {
@@ -35,12 +93,10 @@
       if (!width || width === previousWidth) return;
       previousWidth = width;
       const current = Number.parseFloat(zoom.value);
-      if (current !== applied || width >= initialWidth) stopTracking();
+      const closed = !document.body.classList.contains('ai-docked');
+      if (current !== applied || closed) stopTracking();
       if (current !== applied) return;
-      const number = Number(document.querySelector('.gsr-tb-pn-input')?.value) || 1;
-      const pageWidth = document.querySelector(`.gsr-page[data-pn="${number}"]`)?.getBoundingClientRect().width;
-      if (!pageWidth) return;
-      const target = width >= initialWidth ? original : Math.max(25, Math.min(original, Math.floor(current * (width - 16) / pageWidth)));
+      const target = closed ? original : Math.max(25, Math.min(original, Math.floor(original * (width - 16) / initialPageWidth)));
       if (target !== current) {
         zoom.value = `${target}%`;
         zoom.dispatchEvent(new Event('change', {bubbles: true}));
@@ -155,7 +211,7 @@
       panel.hidden = true;
       panel.onload = () => {button.disabled = !panel.contentDocument?.getElementById('question');};
       panel.src = panelURL;
-      document.body.append(panel);
+      document.body.append(mountDivider(), panel);
     }).catch(error => {button.title = error.message;});
     button.addEventListener('mousedown', event => event.preventDefault());
     button.addEventListener('click', async () => {

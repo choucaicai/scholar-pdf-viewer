@@ -1,5 +1,9 @@
-body.ai-docked{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,34%,460px);height:100vh}
+body.ai-docked{--dock-size:clamp(min(220px,40vw),var(--dock-preferred,min(34vw,460px)),75vw);display:grid;grid-template-columns:minmax(0,1fr) 2px var(--dock-size);height:100vh}
 .ai-docked>.gsr-root-wrap{min-width:0;overflow:hidden}
-#ai-dock{display:block;box-sizing:border-box;width:100%;height:100%;border:0;border-inline-start:1px solid #8886}
+#ai-dock{display:block;box-sizing:border-box;width:100%;height:100%;border:0}
+#ai-divider{display:none}
+.ai-docked>#ai-divider{display:grid;place-items:center;width:10px;z-index:2;cursor:col-resize;touch-action:none;user-select:none;background:linear-gradient(90deg,#8887 1px,transparent 1px)}
+#ai-divider:is(:hover,:focus-visible,.dragging)::after{content:'';width:3px;height:36px;background:#69849d;border-radius:2px}
+#ai-divider.dragging~#ai-dock{pointer-events:none}
 #ai-dock[hidden]{display:none}
-body.ai-docked>[data-ai-ask]{right:calc(clamp(220px,34%,460px) + 8px)!important}
+body.ai-docked>[data-ai-ask]{right:calc(var(--dock-size) + 10px)!important}

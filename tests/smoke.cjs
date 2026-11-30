@@ -71,9 +71,33 @@ async function run() {
     assert.equal(await dock.locator('#question').inputValue(), 'Cold start');
     assert.equal(await button.count(), 1);
     assert.equal(await button.evaluate(element => element.nextElementSibling.querySelectorAll('svg circle').length >= 3), true);
+    const divider = reader.getByRole('separator', {name: '调整论文对话栏宽度'});
+    const dockWidth = () => reader.locator('#ai-dock').evaluate(element => element.getBoundingClientRect().width);
+    const initialDockWidth = await dockWidth();
+    for (const [delta, height] of [[-180, .05], [220, .95]]) {
+      const before = await dockWidth();
+      const bounds = await divider.boundingBox();
+      assert.ok(bounds.width >= 10 && bounds.height >= 890);
+      const start = bounds.x + bounds.width / 2;
+      const top = bounds.y + bounds.height * height;
+      await page.mouse.move(start, top);
+      await page.mouse.down();
+      await page.mouse.move(start + delta, top, {steps: 1});
+      await page.mouse.up();
+      await page.mouse.move(start + delta + 80, top);
+      const after = await dockWidth();
+      assert.ok(Math.abs(after - (before - delta)) <= 1, `drag ${delta} from ${start},${top}: ${before} to ${after}`);
+    }
+    const beforeKey = await dockWidth();
+    await divider.press('ArrowLeft');
+    assert.equal(await dockWidth(), beforeKey + 16);
+    await divider.dblclick();
+    assert.equal(await dockWidth(), initialDockWidth);
     for (const width of [960, 780]) {
       await page.setViewportSize({width, height: 900});
-      await frame.waitForFunction(expected => innerWidth === expected && document.querySelector('.gsr-page').getBoundingClientRect().width <= document.querySelector('.gsr-body').clientWidth, width);
+      await frame.waitForFunction(expected => innerWidth === expected && document.querySelector('.gsr-page').getBoundingClientRect().width <= document.querySelector('.gsr-body').clientWidth, width, {timeout: 5000}).catch(async error => {
+        throw Error(`${error.message}: ${await frame.evaluate(() => [innerWidth, document.querySelector('.gsr-page').getBoundingClientRect().width, document.querySelector('.gsr-body').clientWidth, document.querySelector('.gsr-tb-zoom-input').value, document.querySelector('#ai-dock').clientWidth])}`);
+      });
       const resized = await sheet.boundingBox();
       assert.ok(resized.width < original.width);
       assert.ok(Math.abs(resized.width / resized.height - original.width / original.height) < 0.001);
